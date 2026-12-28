@@ -139,17 +139,24 @@ function disposeMaterial(mat: THREE.Material) {
 }
 
 function disposeGroup(group: THREE.Group) {
+  const seenMaterials = new Set<THREE.Material>();
   group.traverse((obj) => {
     if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {
       obj.geometry?.dispose();
       const mat = obj.material;
       if (Array.isArray(mat)) {
-        mat.forEach(disposeMaterial);
+        mat.forEach((m) => seenMaterials.add(m));
       } else if (mat) {
-        disposeMaterial(mat);
+        seenMaterials.add(mat);
       }
+    } else if (obj instanceof THREE.Light) {
+      if ("shadow" in obj && obj.shadow && obj.shadow.map) {
+        obj.shadow.map.dispose();
+      }
+      obj.dispose();
     }
   });
+  seenMaterials.forEach(disposeMaterial);
   group.clear();
 }
 

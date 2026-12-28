@@ -8,7 +8,9 @@ import {
   AttributionTracker,
   type StorageLike,
 } from "../../engine/AttributionTracker";
+import { CanopyModule } from "../../modules/CanopyModule";
 import { CurtainWallModule } from "../../modules/CurtainWallModule";
+import { PavilionModule } from "../../modules/PavilionModule";
 import { createSeedLeads, DEFAULT_CONFIG } from "../catalog";
 import type { StudioMaterialPalette } from "../../modules/BaseProductModule";
 
@@ -152,6 +154,30 @@ describe("P0 gate-report remediation checks", () => {
     });
     expect(panels4).toBe(est4.glassPanelCount);
     expect(panels4).toBe(24);
+  });
+
+  it("matches Canopy and Pavilion 3D glazing panel mesh counts 1:1 with estimate.glassPanelCount", () => {
+    const palette = createDummyPalette();
+
+    const canopy = new CanopyModule();
+    const canopyCfg = { ...DEFAULT_CONFIG, structure: "canopy" as const, widthFt: 24, depthFt: 12, heightFt: 12 };
+    const canopyEst = canopy.estimate(canopyCfg);
+    const canopyGroup = canopy.buildGeometry(canopyCfg, canopyEst, palette);
+    let canopyPanels = 0;
+    canopyGroup.traverse((o) => {
+      if (o.name === "glazing-panel") canopyPanels += 1;
+    });
+    expect(canopyPanels).toBe(canopyEst.glassPanelCount);
+
+    const pavilion = new PavilionModule();
+    const pavCfg = { ...DEFAULT_CONFIG, structure: "pavilion" as const, widthFt: 30, depthFt: 18, heightFt: 13 };
+    const pavEst = pavilion.estimate(pavCfg);
+    const pavGroup = pavilion.buildGeometry(pavCfg, pavEst, palette);
+    let pavPanels = 0;
+    pavGroup.traverse((o) => {
+      if (o.name === "glazing-panel") pavPanels += 1;
+    });
+    expect(pavPanels).toBe(pavEst.glassPanelCount);
   });
 
   it("persists UTM/GCLID attribution across navigations in sessionStorage and reads referrer", () => {
