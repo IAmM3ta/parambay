@@ -28,11 +28,15 @@ export interface WpRuntimeConfig {
   mode?: AppMode;
 }
 
+export type ParamBayTheme = "dark" | "light";
+
 export interface AppMountProps {
   mode?: AppMode;
   initialPreset?: StructureType;
   title?: string;
   accentColor?: string;
+  /** Visual theme. Dark architectural studio is the default. */
+  theme?: ParamBayTheme;
   wpConfig?: WpRuntimeConfig;
 }
 

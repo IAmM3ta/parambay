@@ -73,6 +73,7 @@ class ParamBay_Plugin {
 				'preset' => $opts['default_preset'],
 				'title'  => '',
 				'accent' => '',
+				'theme'  => 'dark',
 			),
 			$atts,
 			'parambay_configurator'
@@ -100,11 +101,12 @@ class ParamBay_Plugin {
 		$instance_id = 'parambay-embed-' . self::$embed_counter;
 
 		return sprintf(
-			'<div id="%s" class="parambay-embed-root" data-preset="%s" data-title="%s" data-accent="%s"></div>',
+			'<div id="%s" class="parambay-embed-root" data-preset="%s" data-title="%s" data-accent="%s" data-theme="%s"></div>',
 			esc_attr( $instance_id ),
 			esc_attr( sanitize_key( $atts['preset'] ) ),
 			esc_attr( sanitize_text_field( (string) $atts['title'] ) ),
-			esc_attr( sanitize_hex_color( (string) $atts['accent'] ) ?: '' )
+			esc_attr( sanitize_hex_color( (string) $atts['accent'] ) ?: '' ),
+			esc_attr( 'light' === strtolower( trim( (string) $atts['theme'] ) ) ? 'light' : 'dark' )
 		);
 	}
 }

@@ -5,6 +5,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import type {
   CameraPreset,
   EngineeringEstimate,
+  ParamBayTheme,
   StructureConfig,
 } from "../types/parambay";
 import { getFinishMeta, getGlazingMeta, getLoadZoneMeta } from "../lib/catalog";
@@ -18,6 +19,103 @@ import { productRegistry } from "../modules/ProductRegistry";
 interface ArchitecturalViewportProps {
   config: StructureConfig;
   estimate: EngineeringEstimate;
+  theme?: ParamBayTheme;
+}
+
+interface StageTheme {
+  background: number;
+  fogNear: number;
+  fogFar: number;
+  exposure: number;
+  environmentIntensity: number;
+  hemiSky: number;
+  hemiGround: number;
+  hemiIntensity: number;
+  keyColor: number;
+  keyIntensity: number;
+  fillColor: number;
+  fillIntensity: number;
+  rimColor: number;
+  rimIntensity: number;
+  floor: number;
+  plinth: number;
+  wall: number;
+  trim: number;
+  trimMetalness: number;
+  trimRoughness: number;
+  reveal: number;
+  revealMetalness: number;
+  revealRoughness: number;
+  grid: number;
+  gridOpacity: number;
+  glassTransmissionScale: number;
+  glassEnvIntensity: number;
+}
+
+/** Daylight showroom (opt-in via data-theme="light"). */
+const LIGHT_STAGE: StageTheme = {
+  background: 0xeae7e0,
+  fogNear: 26,
+  fogFar: 68,
+  exposure: 1.06,
+  environmentIntensity: 0.88,
+  hemiSky: 0xf5f8fc,
+  hemiGround: 0xd8d1c5,
+  hemiIntensity: 0.95,
+  keyColor: 0xfffdf8,
+  keyIntensity: 2.05,
+  fillColor: 0xe8eef6,
+  fillIntensity: 0,
+  rimColor: 0xffebd4,
+  rimIntensity: 0.55,
+  floor: 0xeae7e0,
+  plinth: 0xf1ece2,
+  wall: 0xd9d2c5,
+  trim: 0xcbc3b5,
+  trimMetalness: 0.05,
+  trimRoughness: 0.78,
+  reveal: 0x26292d,
+  revealMetalness: 0.25,
+  revealRoughness: 0.55,
+  grid: 0xc2b9aa,
+  gridOpacity: 0.34,
+  glassTransmissionScale: 1,
+  glassEnvIntensity: 1.35,
+};
+
+/** Night-gallery architectural stage (default). */
+const DARK_STAGE: StageTheme = {
+  background: 0x10141b,
+  fogNear: 34,
+  fogFar: 90,
+  exposure: 1.0,
+  environmentIntensity: 0.8,
+  hemiSky: 0x8fa4c0,
+  hemiGround: 0x141920,
+  hemiIntensity: 0.38,
+  keyColor: 0xfff4e6,
+  keyIntensity: 1.7,
+  fillColor: 0xbcd2f0,
+  fillIntensity: 0.45,
+  rimColor: 0xffc98a,
+  rimIntensity: 1.1,
+  floor: 0x0e1218,
+  plinth: 0x12171f,
+  wall: 0x1d232d,
+  trim: 0x6b5436,
+  trimMetalness: 0.62,
+  trimRoughness: 0.42,
+  reveal: 0x4a3a2a,
+  revealMetalness: 0.78,
+  revealRoughness: 0.3,
+  grid: 0x2c3646,
+  gridOpacity: 0.85,
+  glassTransmissionScale: 1,
+  glassEnvIntensity: 1.1,
+};
+
+function stageFor(theme: ParamBayTheme): StageTheme {
+  return theme === "light" ? LIGHT_STAGE : DARK_STAGE;
 }
 
 function disposeMaterial(mat: THREE.Material) {
@@ -55,7 +153,10 @@ function disposeGroup(group: THREE.Group) {
   group.clear();
 }
 
-function createMaterialPalette(config: StructureConfig): StudioMaterialPalette {
+function createMaterialPalette(
+  config: StructureConfig,
+  stage: StageTheme
+): StudioMaterialPalette {
   const finishMeta = getFinishMeta(config.finish);
   const glazingMeta = getGlazingMeta(config.glazing);
 
@@ -73,28 +174,29 @@ function createMaterialPalette(config: StructureConfig): StudioMaterialPalette {
       envMapIntensity: 1.3,
     }),
     travertineMat: new THREE.MeshStandardMaterial({
-      color: 0xf1ece2,
-      roughness: 0.86,
-      metalness: 0.02,
+      color: stage.plinth,
+      roughness: 0.78,
+      metalness: 0.06,
     }),
     wallMat: new THREE.MeshStandardMaterial({
-      color: 0xd9d2c5,
-      roughness: 0.86,
+      color: stage.wall,
+      roughness: 0.88,
       metalness: 0.03,
     }),
     trimMat: new THREE.MeshStandardMaterial({
-      color: 0xcbc3b5,
-      roughness: 0.78,
-      metalness: 0.05,
+      color: stage.trim,
+      roughness: stage.trimRoughness,
+      metalness: stage.trimMetalness,
     }),
     darkRevealMat: new THREE.MeshStandardMaterial({
-      color: 0x26292d,
-      roughness: 0.55,
-      metalness: 0.25,
+      color: stage.reveal,
+      roughness: stage.revealRoughness,
+      metalness: stage.revealMetalness,
     }),
     glassMat: new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(glazingMeta.swatchHex),
-      transmission: glazingMeta.transmission,
+      transmission:
+        glazingMeta.transmission * stage.glassTransmissionScale,
       transparent: true,
       opacity: 1,
       roughness: glazingMeta.roughness,
@@ -104,7 +206,7 @@ function createMaterialPalette(config: StructureConfig): StudioMaterialPalette {
       clearcoat: 1.0,
       clearcoatRoughness: 0.04,
       thickness: 0.18,
-      envMapIntensity: 1.35,
+      envMapIntensity: stage.glassEnvIntensity,
       side: THREE.DoubleSide,
     }),
     spandrelMat: new THREE.MeshPhysicalMaterial({
@@ -120,12 +222,15 @@ function createMaterialPalette(config: StructureConfig): StudioMaterialPalette {
       clearcoatRoughness: 0.05,
       envMapIntensity: 1.5,
     }),
+    gridLineColor: stage.grid,
+    gridLineOpacity: stage.gridOpacity,
   };
 }
 
 export const ArchitecturalViewport: React.FC<ArchitecturalViewportProps> = ({
   config,
   estimate,
+  theme = "dark",
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [cameraPreset, setCameraPreset] =
@@ -199,8 +304,9 @@ export const ArchitecturalViewport: React.FC<ArchitecturalViewportProps> = ({
     setWebglFailed(false);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xeae7e0);
-    scene.fog = new THREE.Fog(0xeae7e0, 26, 68);
+    const stage = stageFor(theme);
+    scene.background = new THREE.Color(stage.background);
+    scene.fog = new THREE.Fog(stage.background, stage.fogNear, stage.fogFar);
 
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 500;
@@ -209,7 +315,7 @@ export const ArchitecturalViewport: React.FC<ArchitecturalViewportProps> = ({
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = stage.exposure;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -235,14 +341,21 @@ export const ArchitecturalViewport: React.FC<ArchitecturalViewportProps> = ({
     const roomEnv = new RoomEnvironment();
     const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.88;
+    scene.environmentIntensity = stage.environmentIntensity;
     roomEnv.dispose();
     pmremGenerator.dispose();
 
-    const hemiLight = new THREE.HemisphereLight(0xf5f8fc, 0xd8d1c5, 0.95);
+    const hemiLight = new THREE.HemisphereLight(
+      stage.hemiSky,
+      stage.hemiGround,
+      stage.hemiIntensity
+    );
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfffdf8, 2.05);
+    const keyLight = new THREE.DirectionalLight(
+      stage.keyColor,
+      stage.keyIntensity
+    );
     keyLight.position.set(11, 16, 13);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = 2048;
@@ -257,13 +370,24 @@ export const ArchitecturalViewport: React.FC<ArchitecturalViewportProps> = ({
     keyLight.shadow.normalBias = 0.025;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xffebd4, 0.55);
+    const rimLight = new THREE.DirectionalLight(
+      stage.rimColor,
+      stage.rimIntensity
+    );
     rimLight.position.set(-10, 9, -8);
     scene.add(rimLight);
 
+    // Cool fill from the camera-left side lifts shadowed metal faces on the dark stage.
+    const fillLight = new THREE.DirectionalLight(
+      stage.fillColor,
+      stage.fillIntensity
+    );
+    fillLight.position.set(-12, 7, 12);
+    scene.add(fillLight);
+
     const floorGeo = new THREE.PlaneGeometry(140, 140);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0xeae7e0,
+      color: stage.floor,
       roughness: 0.96,
       metalness: 0.0,
     });
@@ -364,7 +488,7 @@ export const ArchitecturalViewport: React.FC<ArchitecturalViewportProps> = ({
       sceneRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [theme]);
 
   // Delegate procedural geometry build cleanly to the registered ProductModule
   useEffect(() => {
@@ -372,10 +496,10 @@ export const ArchitecturalViewport: React.FC<ArchitecturalViewportProps> = ({
     if (!ctx) return;
     disposeGroup(ctx.structureGroup);
     const activeModule = productRegistry.get(config.structure);
-    const palette = createMaterialPalette(config);
+    const palette = createMaterialPalette(config, stageFor(theme));
     const built = activeModule.buildGeometry(config, estimate, palette);
     ctx.structureGroup.add(built);
-  }, [config, estimate]);
+  }, [config, estimate, theme]);
 
   useEffect(() => {
     const ctx = sceneRef.current;

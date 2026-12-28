@@ -70,6 +70,7 @@ export const App: React.FC<AppMountProps> = ({
   initialPreset,
   title,
   accentColor,
+  theme = "dark",
   wpConfig,
 }) => {
   const isWordPress = mode === "wordpress";
@@ -304,7 +305,7 @@ export const App: React.FC<AppMountProps> = ({
     .join(" ");
 
   return (
-    <div className={shellClass} style={rootStyle}>
+    <div className={shellClass} style={rootStyle} data-theme={theme}>
       <Header
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -317,7 +318,7 @@ export const App: React.FC<AppMountProps> = ({
         <AboutGuide onNavigate={setActiveTab} />
       ) : (
         <main className="showroom-layout">
-          <ArchitecturalViewport config={config} estimate={estimate} />
+          <ArchitecturalViewport config={config} estimate={estimate} theme={theme} />
 
           <aside
             className="inspector-column"

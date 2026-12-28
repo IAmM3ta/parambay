@@ -2,7 +2,11 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { BRAND } from "./config/brand";
-import type { StructureType, WpRuntimeConfig } from "./types/parambay";
+import type {
+  ParamBayTheme,
+  StructureType,
+  WpRuntimeConfig,
+} from "./types/parambay";
 import "./styles.css";
 
 declare global {
@@ -28,6 +32,8 @@ export function mountParamBayEmbeds(): number {
       const presetAttr = node.dataset.preset as StructureType | undefined;
       const titleAttr = node.dataset.title || undefined;
       const accentAttr = node.dataset.accent || undefined;
+      const themeAttr: ParamBayTheme =
+        node.dataset.theme === "light" ? "light" : "dark";
 
       ReactDOM.createRoot(node).render(
         <React.StrictMode>
@@ -36,6 +42,7 @@ export function mountParamBayEmbeds(): number {
             initialPreset={presetAttr}
             title={titleAttr}
             accentColor={accentAttr}
+            theme={themeAttr}
             wpConfig={wpConfig}
           />
         </React.StrictMode>
@@ -51,7 +58,15 @@ export function mountParamBayEmbeds(): number {
     standaloneRoot.dataset.parambayMounted = "true";
     ReactDOM.createRoot(standaloneRoot).render(
       <React.StrictMode>
-        <App mode="standalone" />
+        <App
+          mode="standalone"
+          theme={
+            standaloneRoot.dataset.theme === "light" ||
+            new URLSearchParams(window.location.search).get("theme") === "light"
+              ? "light"
+              : "dark"
+          }
+        />
       </React.StrictMode>
     );
     return 1;

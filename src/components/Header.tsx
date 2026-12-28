@@ -30,15 +30,15 @@ export const Header: React.FC<HeaderProps> = ({
           fill="none"
           aria-hidden="true"
         >
-          <rect width="32" height="32" rx="7" fill="#1C252C" />
+          <rect width="32" height="32" rx="7" fill="#1A202B" stroke="#C89B5B" strokeOpacity="0.55" />
           <path
             d="M7 22V10h18M7 10l9 12M16 10l9 7M7 16h18"
-            stroke="#F6F5F0"
+            stroke="#EEF1F6"
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <circle cx="16" cy="10" r="2.2" fill="#9A6E3A" />
+          <circle cx="16" cy="10" r="2.2" fill="#C89B5B" />
         </svg>
         <span className="brand-wordmark">{customTitle || BRAND.name}</span>
         {!isWordPress && <span className="brand-pill">Prototype</span>}

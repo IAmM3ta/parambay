@@ -27,6 +27,9 @@ export interface StudioMaterialPalette {
   darkRevealMat: THREE.MeshStandardMaterial;
   glassMat: THREE.MeshPhysicalMaterial;
   spandrelMat: THREE.MeshPhysicalMaterial;
+  /** Optional stage grid styling; falls back to the daylight grid when omitted. */
+  gridLineColor?: number;
+  gridLineOpacity?: number;
 }
 
 export abstract class BaseProductModule {
@@ -189,9 +192,9 @@ export abstract class BaseProductModule {
     const gridGeo = new THREE.BufferGeometry();
     gridGeo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
     const gridMat = new THREE.LineBasicMaterial({
-      color: 0xc2b9aa,
+      color: materials.gridLineColor ?? 0xc2b9aa,
       transparent: true,
-      opacity: 0.34,
+      opacity: materials.gridLineOpacity ?? 0.34,
     });
     group.add(new THREE.LineSegments(gridGeo, gridMat));
     return group;
