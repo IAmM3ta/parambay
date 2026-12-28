@@ -93,6 +93,8 @@ export interface QuoteContactInput {
   phone: string;
   timeline: ProjectTimeline;
   notes: string;
+  /** Hidden honeypot field. Humans leave it empty; bots that fill it are dropped server-side. */
+  websiteHp?: string;
 }
 
 export interface ScoreFactor {

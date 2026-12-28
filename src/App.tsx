@@ -29,8 +29,9 @@ import { AboutGuide } from "./components/AboutGuide";
 const TAB_IDS: readonly ActiveTab[] = ["configure", "quote", "crm", "about"];
 
 function tabFromHash(hash: string): ActiveTab | null {
-  const id = hash.replace(/^#/, "") as ActiveTab;
-  return TAB_IDS.includes(id) ? id : null;
+  const id = hash.replace(/^#/, "");
+  if (id === "commercial-deployment") return "about";
+  return TAB_IDS.includes(id as ActiveTab) ? (id as ActiveTab) : null;
 }
 
 function generateLeadId(): string {
@@ -148,6 +149,17 @@ export const App: React.FC<AppMountProps> = ({
     };
   }, [isWordPress]);
 
+  useEffect(() => {
+    if (isWordPress || activeTab !== "about" || typeof window === "undefined") return;
+    if (window.location.hash !== "#commercial-deployment") return;
+    const t = window.setTimeout(() => {
+      document
+        .getElementById("commercial-deployment")
+        ?.scrollIntoView({ block: "start" });
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [activeTab, isWordPress]);
+
   const estimate = useMemo(() => computeEstimate(config), [config]);
 
   const handleConfigChange = (patch: Partial<StructureConfig>) => {
@@ -199,6 +211,7 @@ export const App: React.FC<AppMountProps> = ({
             phone: contact.phone,
             timeline: contact.timeline,
             notes: contact.notes,
+            website_hp: contact.websiteHp ?? "",
             structure: config.structure,
             widthFt: config.widthFt,
             depthFt: config.depthFt,

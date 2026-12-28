@@ -84,6 +84,27 @@ export const Header: React.FC<HeaderProps> = ({
             >
               About
             </button>
+            <a
+              className="nav-pill nav-pill-commercial"
+              href="#commercial-deployment"
+              onClick={(e) => {
+                e.preventDefault();
+                onTabChange("about");
+                window.history.replaceState(
+                  window.history.state,
+                  "",
+                  `${window.location.pathname}${window.location.search}#commercial-deployment`
+                );
+                window.setTimeout(() => {
+                  document
+                    .getElementById("commercial-deployment")
+                    ?.scrollIntoView({ block: "start" });
+                }, 80);
+              }}
+            >
+              <span className="commercial-label-full">Commercial</span>
+              <span className="commercial-label-short">Licensing</span>
+            </a>
           </>
         )}
       </nav>

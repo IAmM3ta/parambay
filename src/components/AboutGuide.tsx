@@ -9,6 +9,60 @@ interface AboutGuideProps {
 const GITHUB_URL = "https://github.com/IAmM3ta/parambay";
 const MORPHOS_URL = "https://m0rphos.vercel.app";
 const SHORTCODE = `[${BRAND.shortcodeName} preset="canopy"]`;
+const CONTACT_EMAIL = "m3tamix@gmail.com";
+const INQUIRY_MAILTO =
+  "mailto:m3tamix@gmail.com?subject=ParamBay%20Custom%203D%20Configurator%20Inquiry";
+const AGENCY_MAILTO =
+  "mailto:m3tamix@gmail.com?subject=ParamBay%20Agency%20White-Label%20Inquiry";
+
+const OFFERS = [
+  {
+    id: "custom",
+    kicker: "For fabricators & manufacturers",
+    title: "Custom Product Module Buildout",
+    price: "$3,500 - $12,000",
+    unit: "one-time",
+    body: "Your catalog, modeled as a parametric Three.js product module and installed on your WordPress site.",
+    items: [
+      "Custom parametric Three.js geometry for your product line",
+      "Your pricing matrix, finishes, and option rules",
+      "WordPress installation with local lead storage and spam protection",
+      "CRM wiring to HubSpot, Salesforce, or your webhook",
+    ],
+    meta: "Delivered in 1-2 weeks",
+  },
+  {
+    id: "agency",
+    kicker: "For agencies",
+    title: "Agency White-Label Wholesale",
+    price: "$2,500 - $5,000",
+    unit: "per build",
+    priceAlt: "$1,000 - $2,500/mo retainer",
+    body: "Built for B2B WordPress and industrial marketing agencies reselling 3D configurators under their own brand.",
+    items: [
+      "Wholesale per-build pricing you mark up to your clients",
+      "Optional monthly retainer for modules, CRM wiring, and upkeep",
+      "Your agency brand on the configurator and quote flow",
+      "Direct engineering support from the builder",
+    ],
+    meta: "Per build or monthly retainer",
+  },
+  {
+    id: "open-core",
+    kicker: "For evaluators & developers",
+    title: "Open-Core MIT Foundation",
+    price: "Free",
+    unit: "MIT license",
+    body: "The core plugin and 3 reference architectural modules are public on GitHub, with zero vendor lock-in.",
+    items: [
+      "Free core WordPress plugin with shortcode embed",
+      "Canopy, Curtain Wall, and Pavilion reference modules",
+      "Inspect the code, self-host, and extend with your own modules",
+      "Upgrade to a custom buildout whenever you are ready",
+    ],
+    meta: "Public repository on GitHub",
+  },
+] as const;
 
 const PIPELINE = [
   {
@@ -139,6 +193,9 @@ export const AboutGuide: React.FC<AboutGuideProps> = ({ onNavigate }) => {
             >
               Launch 3D Configurator <span aria-hidden="true">-&gt;</span>
             </button>
+            <a className="about-btn about-btn-secondary" href="#commercial-deployment">
+              Commercial Deployment <span aria-hidden="true">-&gt;</span>
+            </a>
             <a
               className="about-btn about-btn-secondary"
               href={GITHUB_URL}
@@ -155,7 +212,7 @@ export const AboutGuide: React.FC<AboutGuideProps> = ({ onNavigate }) => {
             </div>
             <div>
               <dt className="mono">CMS</dt>
-              <dd>WordPress shortcode plugin (P0 runtime)</dd>
+              <dd>WordPress shortcode plugin (P1 hardened)</dd>
             </div>
             <div>
               <dt className="mono">CRM</dt>
@@ -394,13 +451,102 @@ export const AboutGuide: React.FC<AboutGuideProps> = ({ onNavigate }) => {
               <CopyButton text={SHORTCODE} label="Copy" />
             </div>
             <p className="deploy-footnote">
-              P0 runtime ships compiled assets, scoped CSS, multi-instance
+              The P1 runtime ships compiled assets, scoped CSS, multi-instance
               mounting, and live REST dispatch via{" "}
-              <code>wp_safe_remote_post()</code> with HTTP 2xx checks. Planned
-              P1 hardening adds local WordPress database lead persistence,
-              rate-limiting/honeypot spam controls, HubSpot contact upsert, and
-              Salesforce OAuth token refresh.
+              <code>wp_safe_remote_post()</code> with HTTP 2xx checks. P1
+              hardening adds local WordPress database lead persistence with a
+              Leads admin page and CSV export, admin email notifications,
+              rate-limiting and honeypot spam controls, server-side estimate
+              validation, HubSpot contact upsert, and Salesforce OAuth token
+              refresh.
             </p>
+          </div>
+        </section>
+
+        {/* Commercial Deployment & Licensing */}
+        <section
+          className="about-section commercial-section"
+          id="commercial-deployment"
+          aria-labelledby="about-commercial"
+        >
+          <div className="about-section-head">
+            <span className="about-section-index mono">§ 04</span>
+            <h2 id="about-commercial" className="about-section-title">
+              Commercial Deployment &amp; Licensing
+            </h2>
+            <p className="about-section-lede">
+              ParamBay is an open-core foundation. Custom buildouts and agency
+              wholesale turn it into a production quoting system on your
+              WordPress site, scoped to your catalog and CRM.
+            </p>
+          </div>
+
+          <div className="offer-grid">
+            {OFFERS.map((offer) => (
+              <article
+                key={offer.id}
+                className={
+                  offer.id === "custom" ? "offer-card offer-card-featured" : "offer-card"
+                }
+              >
+                <p className="offer-kicker mono">{offer.kicker}</p>
+                <h3 className="offer-title">{offer.title}</h3>
+                <p className="offer-price">
+                  <span className="offer-price-main">{offer.price}</span>
+                  <span className="offer-price-unit mono">{offer.unit}</span>
+                </p>
+                {"priceAlt" in offer && (
+                  <p className="offer-price-alt mono">or {offer.priceAlt}</p>
+                )}
+                <p className="offer-body">{offer.body}</p>
+                <ul className="offer-list">
+                  {offer.items.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+                <p className="offer-meta mono">{offer.meta}</p>
+                {offer.id === "open-core" && (
+                  <a
+                    className="offer-link"
+                    href={GITHUB_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    github.com/IAmM3ta/parambay <span aria-hidden="true">↗</span>
+                  </a>
+                )}
+              </article>
+            ))}
+          </div>
+
+          <div className="offer-cta">
+            <div className="offer-cta-copy">
+              <p className="about-eyebrow mono">Start a conversation</p>
+              <p className="offer-cta-title">
+                Tell us about your product line, pricing rules, and CRM.
+              </p>
+              <p className="offer-cta-sub">
+                Commercial inquiries go directly to Metta, founder and builder
+                of ParamBay, at{" "}
+                <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+              </p>
+            </div>
+            <div className="about-cta-row offer-cta-actions">
+              <a className="about-btn about-btn-primary" href={INQUIRY_MAILTO}>
+                Request a Custom Build <span aria-hidden="true">-&gt;</span>
+              </a>
+              <a className="about-btn about-btn-secondary" href={AGENCY_MAILTO}>
+                Agency Wholesale Inquiry
+              </a>
+              <a
+                className="about-btn about-btn-secondary"
+                href={GITHUB_URL}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Download WordPress Plugin <span aria-hidden="true">↗</span>
+              </a>
+            </div>
           </div>
         </section>
 

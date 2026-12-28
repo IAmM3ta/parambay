@@ -51,6 +51,7 @@ export const QuotePanel: React.FC<QuotePanelProps> = ({
   const [timeline, setTimeline] = useState<ProjectTimeline>("3-6-months");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [websiteHp, setWebsiteHp] = useState("");
 
   const isWordPress = mode === "wordpress";
   const mod = productRegistry.get(config.structure);
@@ -78,6 +79,7 @@ export const QuotePanel: React.FC<QuotePanelProps> = ({
       phone: phone.trim(),
       timeline,
       notes: notes.trim(),
+      websiteHp,
     });
   };
 
@@ -162,6 +164,19 @@ export const QuotePanel: React.FC<QuotePanelProps> = ({
         )}
 
         <form className="form-stack" onSubmit={handleSubmit} noValidate>
+          {/* Honeypot: visually hidden, removed from tab order, ignored by assistive tech. */}
+          <div className="pb-hp" aria-hidden="true">
+            <label htmlFor="parambay-website-hp">Leave this field empty</label>
+            <input
+              id="parambay-website-hp"
+              name="website_hp"
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              value={websiteHp}
+              onChange={(e) => setWebsiteHp(e.target.value)}
+            />
+          </div>
           <div className="form-grid-2">
             <label className="field-label">
               <span>Full Name *</span>

@@ -9,6 +9,7 @@ class ParamBay_Plugin {
 	private static bool $config_localized = false;
 	private ParamBay_Admin_Settings $admin_settings;
 	private ParamBay_Rest_Controller $rest_controller;
+	private ParamBay_Leads_Admin $leads_admin;
 
 	public static function boot(): ParamBay_Plugin {
 		if ( null === self::$instance ) {
@@ -17,8 +18,19 @@ class ParamBay_Plugin {
 		return self::$instance;
 	}
 
+	public static function activate(): void {
+		ParamBay_Lead_Store::install();
+		if ( false === get_option( ParamBay_Notifier::ENABLED_OPTION, false ) ) {
+			add_option( ParamBay_Notifier::ENABLED_OPTION, '1' );
+		}
+		if ( false === get_option( ParamBay_Notifier::EMAIL_OPTION, false ) ) {
+			add_option( ParamBay_Notifier::EMAIL_OPTION, '' );
+		}
+	}
+
 	private function __construct() {
 		$this->admin_settings  = new ParamBay_Admin_Settings();
+		$this->leads_admin     = new ParamBay_Leads_Admin();
 		$scorer                = new ParamBay_Lead_Scorer();
 		$adapters              = apply_filters(
 			'parambay_crm_adapters',
@@ -31,6 +43,8 @@ class ParamBay_Plugin {
 		$this->rest_controller = new ParamBay_Rest_Controller( $scorer, $this->admin_settings, $adapters );
 
 		$this->admin_settings->register_hooks();
+		$this->leads_admin->register_hooks();
+		add_action( 'plugins_loaded', array( 'ParamBay_Lead_Store', 'maybe_install' ) );
 		add_action( 'rest_api_init', array( $this->rest_controller, 'register_routes' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_assets' ) );
 		add_filter( 'script_loader_tag', array( $this, 'add_module_attribute' ), 10, 3 );

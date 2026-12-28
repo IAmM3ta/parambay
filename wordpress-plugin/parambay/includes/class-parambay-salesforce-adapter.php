@@ -39,10 +39,89 @@ class ParamBay_Salesforce_Adapter implements ParamBay_Crm_Adapter_Interface {
 		);
 	}
 
+	public static function can_refresh( array $settings ): bool {
+		return ! empty( $settings['sf_client_id'] ) && ! empty( $settings['sf_refresh_token'] );
+	}
+
+	/**
+	 * Exchange the refresh token for a new access token. Returns the token or ''.
+	 */
+	public function refresh_access_token( array $settings ): string {
+		if ( ! self::can_refresh( $settings ) ) {
+			return '';
+		}
+		$login = ! empty( $settings['sf_login_url'] ) ? esc_url_raw( (string) $settings['sf_login_url'] ) : 'https://login.salesforce.com';
+		$login = rtrim( $login, '/' );
+
+		$body = array(
+			'grant_type'    => 'refresh_token',
+			'client_id'     => (string) $settings['sf_client_id'],
+			'refresh_token' => (string) $settings['sf_refresh_token'],
+		);
+		if ( ! empty( $settings['sf_client_secret'] ) ) {
+			$body['client_secret'] = (string) $settings['sf_client_secret'];
+		}
+
+		$response = wp_safe_remote_post(
+			$login . '/services/oauth2/token',
+			array(
+				'timeout' => 12,
+				'headers' => array( 'Content-Type' => 'application/x-www-form-urlencoded' ),
+				'body'    => $body,
+			)
+		);
+
+		if ( is_wp_error( $response ) ) {
+			return '';
+		}
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( $code < 200 || $code >= 300 ) {
+			return '';
+		}
+		$data  = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+		$token = is_array( $data ) && ! empty( $data['access_token'] ) ? (string) $data['access_token'] : '';
+		if ( '' !== $token ) {
+			update_option( 'parambay_sf_access_token', $token, false );
+			if ( ! empty( $data['instance_url'] ) ) {
+				update_option( 'parambay_sf_instance_url', esc_url_raw( (string) $data['instance_url'] ), false );
+			}
+		}
+		return $token;
+	}
+
+	/**
+	 * @return array{response:mixed, status:int, error:string}
+	 */
+	private function post_lead( string $endpoint, string $token, array $payload ): array {
+		$headers = array( 'Content-Type' => 'application/json' );
+		if ( '' !== $token ) {
+			$headers['Authorization'] = 'Bearer ' . $token;
+		}
+		$response = wp_safe_remote_post(
+			$endpoint,
+			array(
+				'timeout' => 12,
+				'headers' => $headers,
+				'body'    => wp_json_encode( $payload ),
+			)
+		);
+		if ( is_wp_error( $response ) ) {
+			return array( 'response' => $response, 'status' => 0, 'error' => $response->get_error_message() );
+		}
+		return array( 'response' => $response, 'status' => (int) wp_remote_retrieve_response_code( $response ), 'error' => '' );
+	}
+
 	public function dispatch( array $lead, array $settings ): array {
 		$endpoint = esc_url_raw( (string) ( $settings['webhook_url'] ?? '' ) );
-		$token    = (string) ( $settings['api_token'] ?? '' );
 		$payload  = $this->build_payload( $lead );
+		$refreshable = self::can_refresh( $settings );
+
+		if ( empty( $endpoint ) && $refreshable ) {
+			$instance = (string) get_option( 'parambay_sf_instance_url', '' );
+			if ( '' !== $instance ) {
+				$endpoint = rtrim( $instance, '/' ) . '/services/data/v59.0/sobjects/Lead/';
+			}
+		}
 
 		if ( empty( $endpoint ) ) {
 			return array(
@@ -54,41 +133,54 @@ class ParamBay_Salesforce_Adapter implements ParamBay_Crm_Adapter_Interface {
 			);
 		}
 
-		$headers = array( 'Content-Type' => 'application/json' );
-		if ( ! empty( $token ) ) {
-			$headers['Authorization'] = 'Bearer ' . $token;
+		// Prefer a previously refreshed token over the manually entered one.
+		$cached = $refreshable ? (string) get_option( 'parambay_sf_access_token', '' ) : '';
+		$token  = '' !== $cached ? $cached : (string) ( $settings['api_token'] ?? '' );
+
+		$refreshed = false;
+		if ( '' === $token && $refreshable ) {
+			$token     = $this->refresh_access_token( $settings );
+			$refreshed = '' !== $token;
+			if ( '' === $endpoint || false !== strpos( $endpoint, 'login.salesforce.com' ) ) {
+				$instance = (string) get_option( 'parambay_sf_instance_url', '' );
+				if ( '' !== $instance && empty( $settings['webhook_url'] ) ) {
+					$endpoint = rtrim( $instance, '/' ) . '/services/data/v59.0/sobjects/Lead/';
+				}
+			}
 		}
 
-		$response = wp_safe_remote_post(
-			$endpoint,
-			array(
-				'timeout' => 12,
-				'headers' => $headers,
-				'body'    => wp_json_encode( $payload ),
-			)
-		);
+		$res = $this->post_lead( $endpoint, $token, $payload );
 
-		if ( is_wp_error( $response ) ) {
+		if ( 401 === $res['status'] && $refreshable && ! $refreshed ) {
+			$new_token = $this->refresh_access_token( $settings );
+			if ( '' !== $new_token ) {
+				$refreshed = true;
+				$res       = $this->post_lead( $endpoint, $new_token, $payload );
+			}
+		}
+
+		if ( '' !== $res['error'] ) {
 			return array(
 				'ok'          => false,
 				'dispatched'  => false,
 				'status_code' => 0,
-				'error'       => $response->get_error_message(),
+				'error'       => $res['error'],
 				'adapter'     => $this->get_id(),
 				'payload'     => $payload,
 			);
 		}
 
-		$status_code = (int) wp_remote_retrieve_response_code( $response );
+		$status_code = $res['status'];
 		$is_2xx      = $status_code >= 200 && $status_code < 300;
 
 		return array(
-			'ok'          => $is_2xx,
-			'dispatched'  => $is_2xx,
-			'status_code' => $status_code,
-			'error'       => $is_2xx ? '' : sprintf( 'Salesforce endpoint returned HTTP %d.', $status_code ),
-			'adapter'     => $this->get_id(),
-			'payload'     => $payload,
+			'ok'              => $is_2xx,
+			'dispatched'      => $is_2xx,
+			'status_code'     => $status_code,
+			'error'           => $is_2xx ? '' : sprintf( 'Salesforce endpoint returned HTTP %d.', $status_code ),
+			'adapter'         => $this->get_id(),
+			'token_refreshed' => $refreshed,
+			'payload'         => $payload,
 		);
 	}
 }

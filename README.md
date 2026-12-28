@@ -5,7 +5,7 @@ Parametric 3D Architectural Product Configurator & Modular WordPress CRM Plugin
 - Live Showroom Demo: https://parambay.vercel.app
 - Repository: https://github.com/IAmM3ta/parambay
 - License: MIT (`LICENSE`)
-- Author: Robert F. Thomas · Asheville, NC · Related interactive WebGL work: [MORPHOS](https://m0rphos.vercel.app)
+- Author: Robert F. Thomas · Related interactive WebGL work: [MORPHOS](https://m0rphos.vercel.app)
 
 > Independent prototype showcasing fictional client data (*Vektor Architectural Systems*). In the standalone Vercel demo, leads stay in browser `localStorage` and CRM payloads are simulated locally. Inside WordPress, the plugin posts quotes to `POST /wp-json/parambay/v1/leads`.
 
