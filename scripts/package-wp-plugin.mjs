@@ -15,6 +15,11 @@ if (!fs.existsSync(jsAsset) || !fs.existsSync(cssAsset)) {
   process.exit(1);
 }
 
+// Fail packaging if any plugin stylesheet selector is not scoped under .parambay-app.
+execFileSync(process.execPath, [path.join(root, "scripts", "scope-wp-css.mjs"), "verify", cssAsset], {
+  stdio: "inherit",
+});
+
 // Keep LICENSE synced inside plugin folder
 const rootLicense = path.join(root, "LICENSE");
 if (fs.existsSync(rootLicense)) {

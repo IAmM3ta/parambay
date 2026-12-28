@@ -5,7 +5,7 @@ Parametric 3D Architectural Product Configurator & Modular WordPress CRM Plugin
 - Live Showroom Demo: https://parambay.vercel.app
 - Repository: https://github.com/IAmM3ta/parambay
 - License: MIT (`LICENSE`)
-- Author: Robert F. Thomas · Related interactive WebGL work: [MORPHOS](https://m0rphos.vercel.app)
+- Author: Metta · Related interactive WebGL work: [MORPHOS](https://m0rphos.vercel.app)
 
 > Independent prototype showcasing fictional client data (*Vektor Architectural Systems*). In the standalone Vercel demo, leads stay in browser `localStorage` and CRM payloads are simulated locally. Inside WordPress, the plugin posts quotes to `POST /wp-json/parambay/v1/leads`.
 
@@ -34,11 +34,11 @@ ParamBay uses a decoupled, object-oriented architecture across both the TypeScri
    - `ParamBay_Rest_Controller` exposes `POST /wp-json/parambay/v1/leads` with `X-WP-Nonce` verification, WordPress sanitization, PHP lead scoring via `ParamBay_Lead_Scorer`, admin-locked CRM adapter routing, and `wp_safe_remote_post()` dispatch verifying HTTP 2xx status codes.
    - `ParamBay_Admin_Settings` provides a native Settings -> ParamBay WordPress Settings API page, and `uninstall.php` cleans up plugin options on removal.
 
-### P0 Shipped vs. P1 Roadmap
-- **P0 (Shipped):** Vite-to-WordPress asset pipeline (`npm run build:wp`, `npm run package:wp`), scoped CSS (`.parambay-app`) with zero host-theme resets, multi-instance `.parambay-embed-root` mounting, real frontend-to-WP REST submission with error handling, `wp_safe_remote_post()` + HTTP 2xx validation, strict email validation, WebGL fallback, and GPU disposal cleanup.
-- **P1 (Next Hardening Pass):** Local WordPress database lead persistence before CRM dispatch, per-IP rate limiting + honeypot spam protection, server-side estimate recomputation from dimensions, HubSpot contact upsert, Salesforce OAuth token refresh, and final commercial brand-name swap.
-
----
+### Release Status: P0 and P1 Shipped
+- **P0 (Shipped):** Vite-to-WordPress asset pipeline (`npm run build:wp`, `npm run package:wp`), CSS fully scoped under `.parambay-app` (enforced by a build check that fails on any unscoped selector) with zero host-theme resets, multi-instance `.parambay-embed-root` mounting, real frontend-to-WP REST submission with error handling, `wp_safe_remote_post()` + HTTP 2xx validation, strict email validation, WebGL fallback, and GPU disposal cleanup.
+- **P1 (Shipped):** Local WordPress database lead persistence (`wp_parambay_leads`) before CRM dispatch, admin email fallback via `wp_mail()`, a WP Admin Leads screen with formula-safe CSV export, per-IP rate limiting plus a honeypot spam trap, server-side estimate recomputation (unknown products are rejected with HTTP 400 unless a registered `parambay_validate_estimate` callback prices them), server-side lead scoring that treats client channel and UTM values as self-reported, HubSpot contact upsert on 409, Salesforce OAuth token refresh, encrypted write-only CRM secrets with `wp-config.php` constant support, clean uninstall, and the commercial deployment offer.
+- **Licensing:** MIT-licensed core repository with optional paid custom buildouts and agency wholesale.
+- **Verification note:** The plugin backend is covered by `npm run test:php` (mocked WordPress runtime). A live WordPress install test is still recommended before client deployment.
 
 ## Adding a New Product Module or CRM Adapter
 

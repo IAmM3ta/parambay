@@ -46,7 +46,8 @@ class ParamBay_Plugin {
 		$this->leads_admin->register_hooks();
 		add_action( 'plugins_loaded', array( 'ParamBay_Lead_Store', 'maybe_install' ) );
 		add_action( 'rest_api_init', array( $this->rest_controller, 'register_routes' ) );
-		add_action( 'wp_enqueue_scripts', array( $this, 'register_assets' ) );
+		// Register early: block themes can render shortcodes in template parts before wp_head fires wp_enqueue_scripts.
+		add_action( 'init', array( $this, 'register_assets' ) );
 		add_filter( 'script_loader_tag', array( $this, 'add_module_attribute' ), 10, 3 );
 		add_shortcode( 'parambay_configurator', array( $this, 'render_shortcode' ) );
 	}
@@ -74,10 +75,10 @@ class ParamBay_Plugin {
 		if ( false !== strpos( $tag, 'type="module"' ) || false !== strpos( $tag, "type='module'" ) ) {
 			return $tag;
 		}
-		return sprintf(
-			'<script type="module" src="%s" id="parambay-app-js"></script>' . "\n",
-			esc_url( $src )
-		);
+		// Add type="module" to the existing tag. Replacing the whole tag would drop the
+		// inline ParamBayWpConfig printed by wp_localize_script() before it.
+		$updated = preg_replace( '/<script(?=[\s>])/i', '<script type="module"', $tag, 1 );
+		return is_string( $updated ) ? $updated : $tag;
 	}
 
 	public function render_shortcode( $atts = array() ): string {
@@ -93,6 +94,7 @@ class ParamBay_Plugin {
 			'parambay_configurator'
 		);
 
+		$this->register_assets();
 		wp_enqueue_style( 'parambay-app' );
 		wp_enqueue_script( 'parambay-app' );
 

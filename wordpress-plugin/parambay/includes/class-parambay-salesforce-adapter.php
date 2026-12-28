@@ -81,7 +81,7 @@ class ParamBay_Salesforce_Adapter implements ParamBay_Crm_Adapter_Interface {
 		$data  = json_decode( (string) wp_remote_retrieve_body( $response ), true );
 		$token = is_array( $data ) && ! empty( $data['access_token'] ) ? (string) $data['access_token'] : '';
 		if ( '' !== $token ) {
-			update_option( 'parambay_sf_access_token', $token, false );
+			update_option( 'parambay_sf_access_token', ParamBay_Secrets::encrypt( $token ), false );
 			if ( ! empty( $data['instance_url'] ) ) {
 				update_option( 'parambay_sf_instance_url', esc_url_raw( (string) $data['instance_url'] ), false );
 			}
@@ -134,7 +134,7 @@ class ParamBay_Salesforce_Adapter implements ParamBay_Crm_Adapter_Interface {
 		}
 
 		// Prefer a previously refreshed token over the manually entered one.
-		$cached = $refreshable ? (string) get_option( 'parambay_sf_access_token', '' ) : '';
+		$cached = $refreshable ? ParamBay_Secrets::resolve( 'sf_access_token', (string) get_option( 'parambay_sf_access_token', '' ) ) : '';
 		$token  = '' !== $cached ? $cached : (string) ( $settings['api_token'] ?? '' );
 
 		$refreshed = false;

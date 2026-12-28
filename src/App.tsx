@@ -327,11 +327,26 @@ export const App: React.FC<AppMountProps> = ({
         customTitle={title}
       />
 
-      {!isWordPress && activeTab === "about" ? (
+      {!isWordPress && activeTab === "about" && (
         <AboutGuide onNavigate={setActiveTab} />
-      ) : (
-        <main className="showroom-layout">
-          <ArchitecturalViewport config={config} estimate={estimate} theme={theme} />
+      )}
+      {/* Kept mounted and hidden on About so the WebGL context, PMREM textures,
+          programs and buffers are reused instead of recreated on every tab switch. */}
+      <main
+          className="showroom-layout"
+          hidden={!isWordPress && activeTab === "about"}
+          style={
+            !isWordPress && activeTab === "about"
+              ? { display: "none" }
+              : undefined
+          }
+        >
+          <ArchitecturalViewport
+            config={config}
+            estimate={estimate}
+            theme={theme}
+            paused={!isWordPress && activeTab === "about"}
+          />
 
           <aside
             className="inspector-column"
@@ -376,14 +391,13 @@ export const App: React.FC<AppMountProps> = ({
                   <span>Vektor Architectural Systems</span>
                   <span aria-hidden="true">·</span>
                   <span>
-                    Independent Prototype · Fictional Data · Robert F. Thomas
+                    Independent Prototype · Fictional Data · Metta
                   </span>
                 </footer>
               )}
             </div>
           </aside>
         </main>
-      )}
     </div>
   );
 };

@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:wp": "tsc -b && vite build --config vite.wp.config.ts",
+    "build:wp": "tsc -b && vite build --config vite.wp.config.ts && node scripts/scope-wp-css.mjs scope && node scripts/scope-wp-css.mjs verify",
     "package:wp": "npm run build:wp && node scripts/package-wp-plugin.mjs",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:css": "node scripts/scope-wp-css.mjs verify",
+    "test:php": "php scripts/php-smoke-p1.php"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",

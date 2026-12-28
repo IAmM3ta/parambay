@@ -121,8 +121,18 @@ class ParamBay_Rest_Controller {
 			);
 		}
 
-		// 3. Server-side pricing validation. Client budget is never trusted for known modules.
+		// 3. Server-side pricing validation. Client budget is never trusted.
 		$validation = $this->validator->validate( $body );
+		if ( ! empty( $validation['rejected'] ) ) {
+			return new WP_REST_Response(
+				array(
+					'ok'    => false,
+					'code'  => 'parambay_unknown_product',
+					'error' => 'Unknown product. Custom products require a registered server-side pricing callback (parambay_validate_estimate).',
+				),
+				400
+			);
+		}
 		$lead['budget_mid_usd']        = (int) $validation['server_estimate'];
 		$lead['client_budget_mid_usd'] = (int) $validation['client_estimate'];
 		$lead['spec_code']             = '' !== (string) $validation['sku'] ? sanitize_text_field( (string) $validation['sku'] ) : $lead['spec_code'];
@@ -174,6 +184,7 @@ class ParamBay_Rest_Controller {
 						'term'     => $lead['utm_term'],
 						'content'  => $lead['utm_content'],
 						'gclid'    => $lead['gclid'],
+						'attribution_trust' => 'self_reported_attribution',
 					)
 				),
 				'referrer'               => $lead['referrer'],
@@ -262,7 +273,7 @@ class ParamBay_Rest_Controller {
 					'code'     => $crm_code,
 				),
 				'emailed'   => $emailed,
-				'dispatch'  => $dispatch,
+				'crm_synced' => 'synced' === $crm_status,
 			),
 			201
 		);

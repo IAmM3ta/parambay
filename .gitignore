@@ -5,3 +5,5 @@ dist-ssr
 .DS_Store
 verify-*.png
 dist-wp
+go-to-market/
+.smoke-estimates.json

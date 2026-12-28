@@ -35,12 +35,19 @@ class ParamBay_Webhook_Adapter implements ParamBay_Crm_Adapter_Interface {
 			);
 		}
 
+		$body    = (string) wp_json_encode( $payload );
+		$headers = array( 'Content-Type' => 'application/json' );
+		$secret  = ParamBay_Secrets::resolve( 'webhook_secret', (string) ( $settings['webhook_secret'] ?? '' ) );
+		if ( '' !== $secret ) {
+			$headers['X-ParamBay-Signature'] = 'sha256=' . hash_hmac( 'sha256', $body, $secret );
+		}
+
 		$response = wp_safe_remote_post(
 			$endpoint,
 			array(
 				'timeout' => 12,
-				'headers' => array( 'Content-Type' => 'application/json' ),
-				'body'    => wp_json_encode( $payload ),
+				'headers' => $headers,
+				'body'    => $body,
 			)
 		);
 

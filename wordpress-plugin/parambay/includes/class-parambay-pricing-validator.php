@@ -3,6 +3,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+if ( ! function_exists( 'is_wp_error_result' ) ) {
+	function is_wp_error_result( $v ): bool {
+		return function_exists( 'is_wp_error' ) && is_wp_error( $v );
+	}
+}
+
 /**
  * Server-side pricing and score validation.
  *
@@ -201,7 +207,8 @@ class ParamBay_Pricing_Validator {
 				$notes[] = 'sku_overridden';
 			}
 		} else {
-			$server_est = $client_estimate;
+			// Unknown or custom product: never trust the browser estimate.
+			$server_est = 0;
 			$sku        = $client_sku;
 			$notes[]    = 'custom_product';
 		}
@@ -224,10 +231,32 @@ class ParamBay_Pricing_Validator {
 			 * Filter the server-side validation result. Custom modules can override
 			 * 'server_estimate', 'sku', and 'product_known'.
 			 */
-			$filtered = apply_filters( 'parambay_validate_estimate', $result, $body );
+			$pre_filter_estimate = (int) $result['server_estimate'];
+			$has_callback = function_exists( 'has_filter' ) && false !== has_filter( 'parambay_validate_estimate' );
+			$filtered     = apply_filters( 'parambay_validate_estimate', $result, $body );
 			if ( is_array( $filtered ) ) {
 				$result = array_merge( $result, $filtered );
 			}
+			if ( ! $known ) {
+				// Accept only when a registered callback supplied a numeric server estimate
+				// and did not explicitly reject the product.
+				$supplied = is_array( $filtered )
+				&& array_key_exists( 'server_estimate', $filtered )
+				&& null !== self::to_number( $filtered['server_estimate'] )
+				&& (
+					! empty( $filtered['server_validated'] )
+					|| ! empty( $filtered['product_known'] )
+					|| (int) round( (float) self::to_number( $filtered['server_estimate'] ) ) !== (int) $pre_filter_estimate
+				);
+				$denied   = ( is_array( $filtered ) && ! empty( $filtered['rejected'] ) ) || is_wp_error_result( $filtered );
+				if ( ! $has_callback || ! $supplied || $denied ) {
+					$result['rejected']    = true;
+					$result['reject_code'] = 'parambay_unknown_product';
+				}
+			}
+		} elseif ( ! $known ) {
+			$result['rejected']    = true;
+			$result['reject_code'] = 'parambay_unknown_product';
 		}
 
 		$server_final = self::to_number( $result['server_estimate'] ?? 0 );

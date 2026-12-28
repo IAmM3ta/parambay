@@ -48,9 +48,9 @@ const OFFERS = [
     meta: "Per build or monthly retainer",
   },
   {
-    id: "open-core",
+    id: "mit-core",
     kicker: "For evaluators & developers",
-    title: "Open-Core MIT Foundation",
+    title: "MIT Open Source Foundation",
     price: "Free",
     unit: "MIT license",
     body: "The core plugin and 3 reference architectural modules are public on GitHub, with zero vendor lock-in.",
@@ -220,7 +220,7 @@ export const AboutGuide: React.FC<AboutGuideProps> = ({ onNavigate }) => {
             </div>
             <div>
               <dt className="mono">License</dt>
-              <dd>MIT (open-core repository)</dd>
+              <dd>MIT (open source repository)</dd>
             </div>
           </dl>
         </section>
@@ -475,7 +475,7 @@ export const AboutGuide: React.FC<AboutGuideProps> = ({ onNavigate }) => {
               Commercial Deployment &amp; Licensing
             </h2>
             <p className="about-section-lede">
-              ParamBay is an open-core foundation. Custom buildouts and agency
+              ParamBay is an MIT-licensed core repository with optional paid custom buildouts and agency wholesale. Custom buildouts and agency
               wholesale turn it into a production quoting system on your
               WordPress site, scoped to your catalog and CRM.
             </p>
@@ -505,7 +505,7 @@ export const AboutGuide: React.FC<AboutGuideProps> = ({ onNavigate }) => {
                   ))}
                 </ul>
                 <p className="offer-meta mono">{offer.meta}</p>
-                {offer.id === "open-core" && (
+                {offer.id === "mit-core" && (
                   <a
                     className="offer-link"
                     href={GITHUB_URL}
@@ -544,7 +544,7 @@ export const AboutGuide: React.FC<AboutGuideProps> = ({ onNavigate }) => {
                 target="_blank"
                 rel="noreferrer"
               >
-                Download WordPress Plugin <span aria-hidden="true">↗</span>
+                View Source on GitHub <span aria-hidden="true">↗</span>
               </a>
             </div>
           </div>
@@ -578,7 +578,7 @@ export const AboutGuide: React.FC<AboutGuideProps> = ({ onNavigate }) => {
 
         <footer className="about-footer">
           <span>
-            Independent Prototype · Fictional Data · Built by Robert F. Thomas
+            Independent Prototype · Fictional Data · Built by Metta
             (Metta)
           </span>
           <span className="about-footer-links">

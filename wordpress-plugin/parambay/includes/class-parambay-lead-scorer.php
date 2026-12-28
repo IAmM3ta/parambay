@@ -4,6 +4,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class ParamBay_Lead_Scorer {
+	/** Neutral attribution points applied to every lead; client channel claims add nothing. */
+	public const ATTRIBUTION_BASELINE_POINTS = 6;
+
 	private int $hot_threshold;
 	private int $warm_threshold;
 	private array $free_domains;
@@ -62,17 +65,10 @@ class ParamBay_Lead_Scorer {
 			$domain_pts += 5;
 		}
 
-		$gclid   = trim( (string) ( $lead['gclid'] ?? '' ) );
-		$channel = (string) ( $lead['channel'] ?? 'Direct' );
-		if ( '' !== $gclid || 'Paid Search' === $channel ) {
-			$attrib_pts = 15;
-		} elseif ( 'Paid Social' === $channel ) {
-			$attrib_pts = 12;
-		} elseif ( 'Organic Search' === $channel ) {
-			$attrib_pts = 9;
-		} else {
-			$attrib_pts = 6;
-		}
+		// Channel, utm_* and gclid arrive in the request body and cannot be verified
+		// server-side, so they are stored as self-reported attribution only and never
+		// add points to the server-verified score. Every lead gets the neutral baseline.
+		$attrib_pts = self::ATTRIBUTION_BASELINE_POINTS;
 
 		$completeness_pts = 0;
 		if ( strlen( trim( (string) ( $lead['phone'] ?? '' ) ) ) >= 7 ) {
@@ -90,6 +86,7 @@ class ParamBay_Lead_Scorer {
 			'tier'               => $tier,
 			'email_domain'       => $domain,
 			'is_corporate_email' => $is_corporate,
+			'attribution_trust'  => 'self_reported_attribution',
 			'breakdown'          => array(
 				'budget'       => $budget_pts,
 				'timeline'     => $timeline_pts,

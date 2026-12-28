@@ -20,6 +20,8 @@ interface ArchitecturalViewportProps {
   config: StructureConfig;
   estimate: EngineeringEstimate;
   theme?: ParamBayTheme;
+  /** When true the viewport stays mounted but its animation loop is paused (e.g. About tab). */
+  paused?: boolean;
 }
 
 interface StageTheme {
@@ -238,7 +240,10 @@ export const ArchitecturalViewport: React.FC<ArchitecturalViewportProps> = ({
   config,
   estimate,
   theme = "dark",
+  paused = false,
 }) => {
+  const pausedRef = useRef(paused);
+  const resumeLoopRef = useRef<(() => void) | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [cameraPreset, setCameraPreset] =
     useState<CameraPreset>("three-quarter");
@@ -450,6 +455,10 @@ export const ArchitecturalViewport: React.FC<ArchitecturalViewportProps> = ({
 
     let rafId = 0;
     const animate = () => {
+      if (pausedRef.current) {
+        rafId = 0;
+        return;
+      }
       rafId = requestAnimationFrame(animate);
       if (state.animTargetPos && state.animTargetLook) {
         camera.position.lerp(state.animTargetPos, 0.12);
@@ -467,9 +476,15 @@ export const ArchitecturalViewport: React.FC<ArchitecturalViewportProps> = ({
       controls.update();
       renderer.render(scene, camera);
     };
+    resumeLoopRef.current = () => {
+      if (rafId === 0 && !pausedRef.current) {
+        animate();
+      }
+    };
     animate();
 
     return () => {
+      resumeLoopRef.current = null;
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       controls.removeEventListener("start", onControlStart);
@@ -496,6 +511,15 @@ export const ArchitecturalViewport: React.FC<ArchitecturalViewportProps> = ({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [theme]);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+    if (!paused) {
+      resumeLoopRef.current?.();
+      // The host may have been display:none while hidden; force a resize pass.
+      window.dispatchEvent(new Event("resize"));
+    }
+  }, [paused]);
 
   // Delegate procedural geometry build cleanly to the registered ProductModule
   useEffect(() => {

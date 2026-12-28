@@ -50,6 +50,7 @@ class ParamBay_Admin_Settings {
 		add_settings_field( 'sf_client_secret', 'Consumer Secret (client_secret)', array( $this, 'render_sf_client_secret_field' ), 'parambay-settings', 'parambay_sf_section' );
 		add_settings_field( 'sf_refresh_token', 'Refresh Token', array( $this, 'render_sf_refresh_token_field' ), 'parambay-settings', 'parambay_sf_section' );
 		add_settings_field( 'sf_login_url', 'Login Host', array( $this, 'render_sf_login_url_field' ), 'parambay-settings', 'parambay_sf_section' );
+		add_settings_field( 'webhook_secret', 'Webhook Signing Secret', array( $this, 'render_webhook_secret_field' ), 'parambay-settings', 'parambay_crm_section' );
 
 		add_settings_section(
 			'parambay_notify_section',
@@ -71,6 +72,7 @@ class ParamBay_Admin_Settings {
 			'sf_client_secret' => '',
 			'sf_refresh_token' => '',
 			'sf_login_url'    => 'https://login.salesforce.com',
+			'webhook_secret'  => '',
 			'notify_enabled'  => '1',
 			'notify_email'    => '',
 		);
@@ -104,22 +106,45 @@ class ParamBay_Admin_Settings {
 		update_option( ParamBay_Notifier::EMAIL_OPTION, $notify_email );
 		update_option( ParamBay_Notifier::ENABLED_OPTION, $notify_enabled );
 
-		// A changed refresh token invalidates any cached access token.
+		// Secrets: write-only fields. Blank keeps the stored value, the clear checkbox removes it.
 		$previous = (array) get_option( self::OPTION_KEY, array() );
-		$refresh  = sanitize_text_field( $input['sf_refresh_token'] ?? '' );
-		if ( (string) ( $previous['sf_refresh_token'] ?? '' ) !== $refresh ) {
+		$clear    = isset( $input['clear_secret'] ) && is_array( $input['clear_secret'] ) ? $input['clear_secret'] : array();
+		$secrets  = array();
+		foreach ( ParamBay_Secrets::SECRET_KEYS as $secret_key ) {
+			$stored_raw = (string) ( $previous[ $secret_key ] ?? '' );
+			$submitted  = sanitize_text_field( $input[ $secret_key ] ?? '' );
+			if ( ! empty( $clear[ $secret_key ] ) ) {
+				$secrets[ $secret_key ] = '';
+			} elseif ( ParamBay_Secrets::is_encrypted( $submitted ) ) {
+				// WordPress runs sanitize_option twice per save (options.php, then update_option).
+				// The second pass receives the value encrypted by the first pass; keep it as is.
+				$secrets[ $secret_key ] = $submitted;
+			} elseif ( '' !== $submitted ) {
+				$secrets[ $secret_key ] = ParamBay_Secrets::encrypt( $submitted );
+			} elseif ( '' !== $stored_raw && ! ParamBay_Secrets::is_encrypted( $stored_raw ) ) {
+				// Migrate a legacy plaintext value to encrypted storage.
+				$secrets[ $secret_key ] = ParamBay_Secrets::encrypt( $stored_raw );
+			} else {
+				$secrets[ $secret_key ] = $stored_raw;
+			}
+		}
+
+		// A changed refresh token invalidates any cached access token.
+		$prev_refresh = ParamBay_Secrets::decrypt( (string) ( $previous['sf_refresh_token'] ?? '' ) );
+		if ( $prev_refresh !== ParamBay_Secrets::decrypt( $secrets['sf_refresh_token'] ) ) {
 			delete_option( 'parambay_sf_access_token' );
 		}
 
 		return array(
 			'crm_adapter'      => in_array( $adapter, $allowed_adapters, true ) ? $adapter : 'hubspot',
 			'webhook_url'      => esc_url_raw( $input['webhook_url'] ?? '' ),
-			'api_token'        => sanitize_text_field( $input['api_token'] ?? '' ),
+			'api_token'        => $secrets['api_token'],
 			'default_preset'   => in_array( $preset, $allowed_presets, true ) ? $preset : 'canopy',
 			'sf_client_id'     => sanitize_text_field( $input['sf_client_id'] ?? '' ),
-			'sf_client_secret' => sanitize_text_field( $input['sf_client_secret'] ?? '' ),
-			'sf_refresh_token' => $refresh,
+			'sf_client_secret' => $secrets['sf_client_secret'],
+			'sf_refresh_token' => $secrets['sf_refresh_token'],
 			'sf_login_url'     => $login,
+			'webhook_secret'   => $secrets['webhook_secret'],
 			'notify_enabled'   => $notify_enabled,
 			'notify_email'     => $notify_email,
 		);
@@ -136,7 +161,45 @@ class ParamBay_Admin_Settings {
 		if ( null !== $enabled && false !== $enabled ) {
 			$settings['notify_enabled'] = '0' === (string) $enabled ? '0' : '1';
 		}
+		// Runtime secrets: wp-config.php constants win, otherwise decrypt the stored value.
+		foreach ( ParamBay_Secrets::SECRET_KEYS as $secret_key ) {
+			$settings[ $secret_key ] = ParamBay_Secrets::resolve( $secret_key, $settings[ $secret_key ] ?? '' );
+		}
 		return $settings;
+	}
+
+	/**
+	 * Render a write-only secret input. The stored value is never written into the HTML.
+	 */
+	private function render_secret_field( string $key ): void {
+		$constant = ParamBay_Secrets::constant_name( $key );
+		if ( '' !== $constant ) {
+			printf(
+				'<input type="password" class="regular-text" value="" autocomplete="new-password" disabled="disabled" placeholder="%s" /><p class="description">%s</p>',
+				esc_attr( 'Defined in wp-config.php' ),
+				esc_html( sprintf( 'Defined in wp-config.php (%s). The constant takes precedence over any value saved here.', $constant ) )
+			);
+			return;
+		}
+		$stored = (string) ( ( (array) get_option( self::OPTION_KEY, array() ) )[ $key ] ?? '' );
+		$saved  = '' !== $stored;
+		printf(
+			'<input type="password" class="regular-text" name="%s" value="" autocomplete="new-password" placeholder="%s" />',
+			$this->field_name( $key ),
+			esc_attr( $saved ? 'Saved (leave blank to keep existing secret)' : 'Not set' )
+		);
+		if ( $saved ) {
+			printf(
+				'<p class="description">Saved (leave blank to keep existing secret). <label><input type="checkbox" name="%s[clear_secret][%s]" value="1" /> Clear saved secret</label></p>',
+				esc_attr( self::OPTION_KEY ),
+				esc_attr( $key )
+			);
+		}
+	}
+
+	public function render_webhook_secret_field(): void {
+		$this->render_secret_field( 'webhook_secret' );
+		echo '<p class="description">Optional. When set, Generic Webhook deliveries include an <code>X-ParamBay-Signature</code> HMAC-SHA256 header of the raw JSON body.</p>';
 	}
 
 	private function field_name( string $key ): string {
@@ -162,12 +225,7 @@ class ParamBay_Admin_Settings {
 	}
 
 	public function render_token_field(): void {
-		$s = $this->get_settings();
-		printf(
-			'<input type="password" class="regular-text" name="%s[api_token]" value="%s" autocomplete="off" />',
-			esc_attr( self::OPTION_KEY ),
-			esc_attr( $s['api_token'] )
-		);
+		$this->render_secret_field( 'api_token' );
 	}
 
 	public function render_preset_field(): void {
@@ -189,13 +247,11 @@ class ParamBay_Admin_Settings {
 	}
 
 	public function render_sf_client_secret_field(): void {
-		$s = $this->get_settings();
-		printf( '<input type="password" class="regular-text" name="%s" value="%s" autocomplete="off" />', $this->field_name( 'sf_client_secret' ), esc_attr( $s['sf_client_secret'] ) );
+		$this->render_secret_field( 'sf_client_secret' );
 	}
 
 	public function render_sf_refresh_token_field(): void {
-		$s = $this->get_settings();
-		printf( '<input type="password" class="regular-text" name="%s" value="%s" autocomplete="off" />', $this->field_name( 'sf_refresh_token' ), esc_attr( $s['sf_refresh_token'] ) );
+		$this->render_secret_field( 'sf_refresh_token' );
 	}
 
 	public function render_sf_login_url_field(): void {

@@ -4,7 +4,7 @@ Tags: 3d-configurator, threejs, architectural, crm, lead-scoring
 Requires at least: 6.2
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: MIT
 
 Parametric 3D product configurator shortcode with live UTM/GCLID capture, deterministic PHP lead scoring, and pluggable OOP CRM adapters.

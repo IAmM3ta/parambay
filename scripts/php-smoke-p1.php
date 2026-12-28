@@ -89,6 +89,7 @@ function wp_parse_args( $a, $d ) { return array_merge( $d, (array) $a ); }
 function current_time( $t, $gmt = false ) { return gmdate( 'Y-m-d H:i:s' ); }
 function wp_verify_nonce( $n, $a ) { return 'good' === $n; }
 function apply_filters( $tag, $value, ...$args ) { foreach ( $GLOBALS['filters'][ $tag ] ?? array() as $cb ) { $value = $cb( $value, ...$args ); } return $value; }
+function has_filter( $tag, $cb = false ) { return ! empty( $GLOBALS['filters'][ $tag ] ); }
 function add_filter( $tag, $cb ) { $GLOBALS['filters'][ $tag ][] = $cb; }
 function wp_mail( $to, $subject, $body, $headers = array() ) { $GLOBALS['mail_log'][] = compact( 'to', 'subject', 'body', 'headers' ); return true; }
 function get_bloginfo( $k ) { return 'Smoke Site'; }
@@ -111,7 +112,7 @@ function wp_remote_retrieve_body( $r ) { return $r['body']; }
 function resp( int $code, $body = '' ) { return array( 'code' => $code, 'body' => is_string( $body ) ? $body : json_encode( $body ) ); }
 
 $plugin = dirname( __DIR__ ) . '/wordpress-plugin/parambay/includes/';
-foreach ( array( 'interface-parambay-crm-adapter.php', 'class-parambay-hubspot-adapter.php', 'class-parambay-salesforce-adapter.php', 'class-parambay-webhook-adapter.php', 'class-parambay-lead-scorer.php', 'class-parambay-lead-store.php', 'class-parambay-rate-limiter.php', 'class-parambay-pricing-validator.php', 'class-parambay-notifier.php', 'class-parambay-admin-settings.php', 'class-parambay-leads-admin.php', 'class-parambay-rest-controller.php' ) as $f ) {
+foreach ( array( 'interface-parambay-crm-adapter.php', 'class-parambay-hubspot-adapter.php', 'class-parambay-salesforce-adapter.php', 'class-parambay-webhook-adapter.php', 'class-parambay-lead-scorer.php', 'class-parambay-lead-store.php', 'class-parambay-rate-limiter.php', 'class-parambay-pricing-validator.php', 'class-parambay-notifier.php', 'class-parambay-secrets.php', 'class-parambay-admin-settings.php', 'class-parambay-leads-admin.php', 'class-parambay-rest-controller.php' ) as $f ) {
 	require_once $plugin . $f;
 }
 
@@ -122,7 +123,23 @@ function check( string $name, bool $cond, string $detail = '' ): void {
 }
 
 // ---------- Pricing parity with the TypeScript estimator ----------
-$fixture = json_decode( (string) file_get_contents( __DIR__ . '/../.smoke-estimates.json' ), true );
+$fixture_path = __DIR__ . '/../.smoke-estimates.json';
+if ( ! is_file( $fixture_path ) ) {
+	// Fresh checkout: regenerate the fixture from the TypeScript estimator.
+	$gen = escapeshellarg( __DIR__ . '/generate-smoke-estimates.mjs' ) . ' ' . escapeshellarg( $fixture_path );
+	passthru( 'node ' . $gen, $gen_status );
+	if ( 0 !== (int) $gen_status || ! is_file( $fixture_path ) ) {
+		fwrite( STDERR, "Could not generate {$fixture_path}. Run: node scripts/generate-smoke-estimates.mjs
+" );
+		exit( 1 );
+	}
+}
+$fixture = json_decode( (string) file_get_contents( $fixture_path ), true );
+if ( ! is_array( $fixture ) || empty( $fixture ) ) {
+	fwrite( STDERR, "Estimator fixture {$fixture_path} is empty or invalid.
+" );
+	exit( 1 );
+}
 $validator = new ParamBay_Pricing_Validator();
 $mismatch = 0;
 foreach ( $fixture as $case ) {
@@ -141,10 +158,12 @@ $clamped = $validator->validate( array( 'structure' => 'pavilion', 'widthFt' => 
 check( 'dimension bounds are clamped', 48 === $clamped['config']['widthFt'] && 8 === $clamped['config']['depthFt'] && 12 === $clamped['config']['heightFt'], json_encode( $clamped['config'] ) );
 
 $custom = $validator->validate( array( 'structure' => 'pergola-x', 'budgetMidUsd' => 42000 ) );
-check( 'custom product passes through client estimate by default', 'pergola-x' === $custom['product_id'] && 42000 === $custom['server_estimate'] && ! $custom['product_known'] );
+check( 'unknown product without pricing callback is rejected and never trusts client estimate', ! empty( $custom['rejected'] ) && 'parambay_unknown_product' === ( $custom['reject_code'] ?? '' ) && 0 === $custom['server_estimate'] && ! $custom['product_known'] , json_encode( $custom ) );
 add_filter( 'parambay_validate_estimate', function ( $r, $body ) { if ( 'pergola-x' === $r['product_id'] ) { $r['server_estimate'] = 39000; } return $r; } );
 $custom2 = $validator->validate( array( 'structure' => 'pergola-x', 'budgetMidUsd' => 42000 ) );
-check( 'parambay_validate_estimate filter can override custom module totals', 39000 === $custom2['server_estimate'] );
+check( 'parambay_validate_estimate filter can supply custom module totals', 39000 === $custom2['server_estimate'] && empty( $custom2['rejected'] ), json_encode( $custom2 ) );
+$custom3 = $validator->validate( array( 'structure' => 'gazebo-z', 'budgetMidUsd' => 51000 ) );
+check( 'unknown product not priced by the registered callback is still rejected', ! empty( $custom3['rejected'] ) && 0 === $custom3['server_estimate'], json_encode( $custom3 ) );
 
 check( 'score clamp floor/ceiling', 0 === ParamBay_Pricing_Validator::clamp_score( array( 'total' => -5 ) )['total'] && 100 === ParamBay_Pricing_Validator::clamp_score( array( 'total' => 140 ) )['total'] && 'Hot' === ParamBay_Pricing_Validator::clamp_score( array( 'total' => 80 ) )['tier'] );
 
@@ -286,6 +305,103 @@ require dirname( __DIR__ ) . '/wordpress-plugin/parambay/uninstall.php';
 $left = array_filter( array_keys( $GLOBALS['opts'] ), function ( $k ) { return false !== strpos( $k, 'parambay_' ); } );
 check( 'uninstall drops leads table', (bool) preg_grep( '/DROP TABLE IF EXISTS wp_parambay_leads/', $GLOBALS['queries'] ) );
 check( 'uninstall deletes all parambay_* options and keeps others', empty( $left ) && isset( $GLOBALS['opts']['unrelated_option'] ), implode( ',', $left ) );
+
+
+// ---------- P6: unknown product rejected over REST with HTTP 400 ----------
+$_SERVER['REMOTE_ADDR'] = '198.51.100.40';
+$GLOBALS['opts']['parambay_settings'] = array( 'crm_adapter' => 'none' );
+$rows_before = count( $GLOBALS['rows'] );
+$r = $controller->handle_submit_lead( new WP_REST_Request( array_merge( $base, array( 'structure' => 'gazebo-z', 'budgetMidUsd' => 999999 ) ) ) );
+check( 'REST rejects unknown product with HTTP 400 parambay_unknown_product', 400 === $r->status && 'parambay_unknown_product' === ( $r->data['code'] ?? '' ) && $rows_before === count( $GLOBALS['rows'] ), json_encode( $r->data ) );
+
+// ---------- P7: client channel / UTM / gclid cannot inflate the server score ----------
+$_SERVER['REMOTE_ADDR'] = '198.51.100.41';
+$scorer = new ParamBay_Lead_Scorer();
+$score_base = array( 'work_email' => 'jmercer@studio-arch.com', 'company' => 'Mercer', 'budget_mid_usd' => 50000, 'timeline' => 'budgeting' );
+$direct = $scorer->score( array_merge( $score_base, array( 'channel' => 'Direct' ) ) );
+$paid   = $scorer->score( array_merge( $score_base, array( 'channel' => 'Paid Search', 'gclid' => 'Cj0FAKE', 'utm_source' => 'google', 'utm_medium' => 'cpc' ) ) );
+$social = $scorer->score( array_merge( $score_base, array( 'channel' => 'Paid Social' ) ) );
+check( 'client-claimed Paid Search / gclid does not raise server score', $direct['total'] === $paid['total'] && $direct['total'] === $social['total'], $direct['total'] . ' vs ' . $paid['total'] );
+check( 'score labels attribution as self-reported', 'self_reported_attribution' === ( $paid['attribution_trust'] ?? '' ) );
+$r = $controller->handle_submit_lead( new WP_REST_Request( array_merge( $base, array( 'channel' => 'Paid Search', 'gclid' => 'Cj0FAKE' ) ) ) );
+$utm_saved = json_decode( (string) end( $GLOBALS['rows'] )['utm_json'], true );
+check( 'stored attribution is labeled self_reported_attribution', 'self_reported_attribution' === ( $utm_saved['attribution_trust'] ?? '' ) && 'Paid Search' === ( $utm_saved['channel'] ?? '' ), json_encode( $utm_saved ) );
+
+// ---------- P11: public REST response does not leak CRM dispatch payloads ----------
+$_SERVER['REMOTE_ADDR'] = '198.51.100.42';
+$GLOBALS['opts']['parambay_settings'] = array( 'crm_adapter' => 'hubspot', 'api_token' => 'pat-test' );
+$GLOBALS['http_queue'] = array( resp( 201, array( 'id' => '1', 'properties' => array( 'email' => 'jmercer@studio-arch.com' ) ) ) );
+$r = $controller->handle_submit_lead( new WP_REST_Request( $base ) );
+check( 'REST response omits raw CRM dispatch payload', 201 === $r->status && ! array_key_exists( 'dispatch', $r->data ) && false === strpos( json_encode( $r->data ), 'properties' ), json_encode( $r->data ) );
+check( 'REST response reports stored and crm_synced flags', true === ( $r->data['stored'] ?? null ) && true === ( $r->data['crm_synced'] ?? null ) && ! empty( $r->data['leadRef'] ) );
+
+// ---------- P3: encrypted, write-only secrets ----------
+if ( ! defined( 'AUTH_KEY' ) ) { define( 'AUTH_KEY', 'smoke-auth-key' ); }
+if ( ! defined( 'SECURE_AUTH_KEY' ) ) { define( 'SECURE_AUTH_KEY', 'smoke-secure-auth-key' ); }
+function esc_attr( $v ) { return htmlspecialchars( (string) $v, ENT_QUOTES ); }
+function esc_html( $v ) { return htmlspecialchars( (string) $v, ENT_QUOTES ); }
+$enc = ParamBay_Secrets::encrypt( 'pat-super-secret-123' );
+check( 'secret is encrypted at rest with parambay_enc_v1 prefix', 0 === strpos( $enc, 'parambay_enc_v1:' ) && false === strpos( $enc, 'pat-super-secret-123' ), $enc );
+check( 'encrypted secret decrypts to original', 'pat-super-secret-123' === ParamBay_Secrets::decrypt( $enc ) );
+check( 'legacy plaintext secret still readable', 'legacy-plain' === ParamBay_Secrets::decrypt( 'legacy-plain' ) );
+
+$settings_api = new ParamBay_Admin_Settings();
+$GLOBALS['opts']['parambay_settings'] = array( 'crm_adapter' => 'hubspot', 'api_token' => 'legacy-hubspot-token', 'sf_client_secret' => '', 'sf_refresh_token' => '' );
+$saved = $settings_api->sanitize_settings( array( 'crm_adapter' => 'hubspot', 'api_token' => '', 'sf_client_secret' => 'sf-secret-xyz', 'sf_refresh_token' => 'sf-refresh-xyz' ) );
+check( 'legacy plaintext token migrates to encrypted storage on save', ParamBay_Secrets::is_encrypted( $saved['api_token'] ) && 'legacy-hubspot-token' === ParamBay_Secrets::decrypt( $saved['api_token'] ), $saved['api_token'] );
+check( 'new secrets are stored encrypted', ParamBay_Secrets::is_encrypted( $saved['sf_client_secret'] ) && false === strpos( $saved['sf_client_secret'], 'sf-secret-xyz' ) && ParamBay_Secrets::is_encrypted( $saved['sf_refresh_token'] ) );
+$GLOBALS['opts']['parambay_settings'] = $saved;
+$saved2 = $settings_api->sanitize_settings( array( 'crm_adapter' => 'hubspot', 'api_token' => '', 'sf_client_secret' => '', 'sf_refresh_token' => '' ) );
+check( 'blank secret inputs preserve existing encrypted secrets', $saved2['api_token'] === $saved['api_token'] && $saved2['sf_client_secret'] === $saved['sf_client_secret'] && $saved2['sf_refresh_token'] === $saved['sf_refresh_token'] );
+$runtime = $settings_api->get_settings();
+check( 'runtime settings decrypt secrets for CRM adapters', 'legacy-hubspot-token' === $runtime['api_token'] && 'sf-secret-xyz' === $runtime['sf_client_secret'] && 'sf-refresh-xyz' === $runtime['sf_refresh_token'] );
+
+ob_start();
+$settings_api->render_token_field();
+$settings_api->render_sf_client_secret_field();
+$settings_api->render_sf_refresh_token_field();
+$html = ob_get_clean();
+check( 'settings form never renders stored secrets into HTML', false === strpos( $html, 'legacy-hubspot-token' ) && false === strpos( $html, 'sf-secret-xyz' ) && false === strpos( $html, 'sf-refresh-xyz' ) && false === strpos( $html, 'parambay_enc_v1' ) && 3 === substr_count( $html, 'value=""' ), $html );
+check( 'saved secret fields show keep-existing placeholder and clear checkbox', 6 === substr_count( $html, 'Saved (leave blank to keep existing secret)' ) && 3 === substr_count( $html, '[clear_secret]' ) );
+
+$saved3 = $settings_api->sanitize_settings( array( 'crm_adapter' => 'hubspot', 'api_token' => '', 'clear_secret' => array( 'sf_client_secret' => '1' ) ) );
+check( 'clear checkbox removes a saved secret', '' === $saved3['sf_client_secret'] && $saved3['api_token'] === $saved['api_token'] );
+
+define( 'PARAMBAY_HUBSPOT_ACCESS_TOKEN', 'const-hubspot-token' );
+define( 'PARAMBAY_SALESFORCE_REFRESH_TOKEN', 'const-refresh' );
+$runtime = $settings_api->get_settings();
+check( 'wp-config.php constants take precedence over DB secrets', 'const-hubspot-token' === $runtime['api_token'] && 'const-refresh' === $runtime['sf_refresh_token'] );
+ob_start();
+$settings_api->render_token_field();
+$html = ob_get_clean();
+check( 'constant-defined secret shows Defined in wp-config.php notice', false !== strpos( $html, 'Defined in wp-config.php' ) && false === strpos( $html, 'const-hubspot-token' ), $html );
+
+// Double sanitize pass (WordPress runs sanitize_option in options.php and again in update_option).
+$GLOBALS['opts']['parambay_settings'] = $saved2;
+$dbl1 = $settings_api->sanitize_settings( array( 'crm_adapter' => 'hubspot', 'api_token' => 'double-pass-secret' ) );
+$GLOBALS['opts']['parambay_settings'] = $dbl1;
+$dbl2 = $settings_api->sanitize_settings( $dbl1 );
+check( 'second sanitize pass does not double-encrypt a new secret', 'double-pass-secret' === ParamBay_Secrets::decrypt( $dbl2['api_token'] ) && 'sf-refresh-xyz' === ParamBay_Secrets::decrypt( $dbl2['sf_refresh_token'] ), ParamBay_Secrets::decrypt( $dbl2['api_token'] ) );
+
+// Cached Salesforce access token encrypted at rest
+$sf2 = new ParamBay_Salesforce_Adapter();
+delete_option( 'parambay_sf_access_token' );
+$GLOBALS['http_queue'] = array( resp( 200, array( 'access_token' => 'fresh-cached', 'instance_url' => 'https://example.my.salesforce.com' ) ), resp( 201, array() ) );
+$sf2->dispatch( $lead, array_merge( $sf_settings, array( 'api_token' => '' ) ) );
+$cached_raw = (string) get_option( 'parambay_sf_access_token', '' );
+check( 'cached Salesforce access token is encrypted at rest', ParamBay_Secrets::is_encrypted( $cached_raw ) && 'fresh-cached' === ParamBay_Secrets::decrypt( $cached_raw ), $cached_raw );
+$GLOBALS['http_log'] = array();
+$GLOBALS['http_queue'] = array( resp( 201, array() ) );
+$d = $sf2->dispatch( $lead, array_merge( $sf_settings, array( 'api_token' => '' ) ) );
+check( 'encrypted cached Salesforce token is decrypted for reuse', ! empty( $d['ok'] ) && 'Bearer fresh-cached' === ( $GLOBALS['http_log'][0]['headers']['Authorization'] ?? '' ), json_encode( $GLOBALS['http_log'] ) );
+
+// Webhook HMAC signature
+$wh = new ParamBay_Webhook_Adapter();
+$GLOBALS['http_log'] = array();
+$GLOBALS['http_queue'] = array( resp( 200, array() ) );
+$wh->dispatch( $lead, array( 'webhook_url' => 'https://hooks.example.com/pb', 'webhook_secret' => 'whsec' ) );
+$sent = $GLOBALS['http_log'][0] ?? array();
+check( 'webhook delivery is HMAC signed when a signing secret is set', 'sha256=' . hash_hmac( 'sha256', (string) ( $sent['body'] ?? '' ), 'whsec' ) === ( $sent['headers']['X-ParamBay-Signature'] ?? '' ), json_encode( $sent ) );
 
 echo "\n{$pass} passed, {$fail} failed\n";
 exit( $fail > 0 ? 1 : 0 );
